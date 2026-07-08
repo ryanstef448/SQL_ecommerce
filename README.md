@@ -7,21 +7,21 @@ The project is implemented in **T-SQL (MSSQL)** and showcases advanced data mode
 
 ---
 
-## 🏗️ Data Architecture: The Medallion Approach
+## Data Architecture: The Medallion Approach
 
-### 1. 🥉 Bronze Layer (Raw Ingestion)
+### 1. Bronze Layer (Raw Ingestion)
 - **Source:** Raw data simulation for Customers, Products, and Orders.
 - **Characteristics:** Contains duplicates, inconsistent casing, whitespace issues, and unformatted strings.
 - **File:** `bronze.sql`
 
-### 2. 🥈 Silver Layer (Cleaned & Standardized)
+### 2. Silver Layer (Cleaned & Standardized)
 - **Transformation:**
     - **Deduplication:** Utilized `ROW_NUMBER()` and CTEs to identify and remove duplicate records.
     - **Data Cleaning:** Implemented `TRIM`, `LOWER`, and `CAST` for data type normalization and string sanitization.
     - **Data Integrity:** Applied filtering to ensure valid business logic (e.g., `price > 0`, `quantity > 0`).
 - **File:** `silver.sql`
 
-### 3. 🥇 Gold Layer (Analytics & Reporting)
+### 3. Gold Layer (Analytics & Reporting)
 - **Modeling:** Implemented a **Star Schema** to optimize query performance.
 - **Dimensional Modeling:** Created Dimension Views (`dim_customers`, `dim_products`) for attribute consistency.
 - **Fact Table:** Developed a persistent `fact_orders` table with pre-calculated metrics (e.g., `total_amount`) to reduce compute time for large-scale joins.
@@ -30,7 +30,7 @@ The project is implemented in **T-SQL (MSSQL)** and showcases advanced data mode
 
 ---
 
-## 🚀 Key Technical Skills Demonstrated
+## Technical Skills Demonstrated
 
 *   **ETL Pipeline Design:** Automated flow from raw ingestion to reporting-ready assets.
 *   **Data Quality Engineering:** Advanced deduplication and sanitization techniques.
@@ -42,7 +42,7 @@ The project is implemented in **T-SQL (MSSQL)** and showcases advanced data mode
 
 ---
 
-## 📊 Analytical Insights Generated
+## Analytical Insights Generated
 The project includes a suite of advanced analytical queries (`Queries.sql`) providing:
 - **Revenue Trends:** Running totals and 7-day moving averages for growth tracking.
 - **Customer Segmentation:** Ranking and tiering customers (Top/Mid/Low) based on spend performance.
@@ -51,7 +51,7 @@ The project includes a suite of advanced analytical queries (`Queries.sql`) prov
 
 ---
 
-## 🛠️ How to Use
+## How to Use
 1.  Run `setup.sql` to initialize the environment (Reserved for environment-specific configs).
 2.  Execute `bronze.sql` to ingest raw sample data.
 3.  Execute `silver.sql` to perform data cleaning and deduplication.
