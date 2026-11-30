@@ -1,0 +1,46 @@
+version: 2
+
+unit_tests:
+  - name: test_order_validation_rules
+    description: >
+      Mixed timestamp formats parse; status / channel casing is normalised; the latest
+      re-delivered version wins; orphan, future-dated and unparseable orders are rejected
+      with the correct reason code.
+    model: int_orders_validated
+    given:
+      - input: ref('bronze_orders')
+        rows:
+          - {order_id: "1", customer_id: "10", order_ts: "2025-03-01 10:00:00", channel: "web", status: " COMPLETED ", promo_code: "", shipping_fee: "0", shipping_city: "Boston", shipping_state: "ma", _loaded_at: "2025-03-01 11:00:00", _extracted_at: "2026-01-01 00:00:00"}
+          - {order_id: "2", customer_id: "10", order_ts: "03/02/2025 09:30", channel: "Mobile_App ", status: "cancelled", promo_code: "save10", shipping_fee: "5.99", shipping_city: "Boston", shipping_state: "MA", _loaded_at: "2025-03-02 10:00:00", _extracted_at: "2026-01-01 00:00:00"}
+          - {order_id: "3", customer_id: "10", order_ts: "2025-03-03T08:00:00Z", channel: "web", status: "completed", promo_code: "", shipping_fee: "0", shipping_city: "Boston", shipping_state: "MA", _loaded_at: "2025-03-03 09:00:00", _extracted_at: "2026-01-01 00:00:00"}
+          - {order_id: "3", customer_id: "10", order_ts: "2025-03-03T08:00:00Z", channel: "web", status: "completed", promo_code: "", shipping_fee: "0", shipping_city: "Boston", shipping_state: "MA", _loaded_at: "2025-03-05 09:00:00", _extracted_at: "2026-01-01 00:00:00"}
+          - {order_id: "4", customer_id: "99", order_ts: "2025-03-04 12:00:00", channel: "web", status: "completed", promo_code: "", shipping_fee: "0", shipping_city: "Boston", shipping_state: "MA", _loaded_at: "2025-03-04 13:00:00", _extracted_at: "2026-01-01 00:00:00"}
+          - {order_id: "5", customer_id: "10", order_ts: "2026-08-01 12:00:00", channel: "web", status: "completed", promo_code: "", shipping_fee: "0", shipping_city: "Boston", shipping_state: "MA", _loaded_at: "2025-03-04 13:00:00", _extracted_at: "2026-01-01 00:00:00"}
+          - {order_id: "6", customer_id: "10", order_ts: "N/A", channel: "web", status: "completed", promo_code: "", shipping_fee: "0", shipping_city: "Boston", shipping_state: "MA", _loaded_at: "2025-03-04 13:00:00", _extracted_at: "2026-01-01 00:00:00"}
+      - input: ref('silver_customers')
+        rows:
+          - {customer_id: 10}
+    expect:
+      rows:
+        - {order_id: 1, order_status: completed, channel: web, shipping_state: MA, promo_code: null, order_ts: "2025-03-01 10:00:00", _loaded_at: "2025-03-01 11:00:00", reject_reason: null}
+        - {order_id: 2, order_status: cancelled, channel: mobile_app, shipping_state: MA, promo_code: SAVE10, order_ts: "2025-03-02 09:30:00", _loaded_at: "2025-03-02 10:00:00", reject_reason: null}
+        - {order_id: 3, order_status: completed, channel: web, shipping_state: MA, promo_code: null, order_ts: "2025-03-03 08:00:00", _loaded_at: "2025-03-05 09:00:00", reject_reason: null}
+        - {order_id: 3, order_status: completed, channel: web, shipping_state: MA, promo_code: null, order_ts: "2025-03-03 08:00:00", _loaded_at: "2025-03-03 09:00:00", reject_reason: superseded_version}
+        - {order_id: 4, order_status: completed, channel: web, shipping_state: MA, promo_code: null, order_ts: "2025-03-04 12:00:00", _loaded_at: "2025-03-04 13:00:00", reject_reason: orphan_customer}
+        - {order_id: 5, order_status: completed, channel: web, shipping_state: MA, promo_code: null, order_ts: "2026-08-01 12:00:00", _loaded_at: "2025-03-04 13:00:00", reject_reason: future_timestamp}
+        - {order_id: 6, order_status: completed, channel: web, shipping_state: MA, promo_code: null, order_ts: null, _loaded_at: "2025-03-04 13:00:00", reject_reason: invalid_timestamp}
+
+  - name: test_customer_scd2_windows
+    description: >
+      Two versions of one customer produce contiguous validity windows; only the latest is
+      current; the first version is back-dated so every historical order resolves.
+    model: dim_customer
+    given:
+      - input: ref('silver_customers')
+        rows:
+          - {customer_id: 1, email: "a@x.com", city: "Austin", state: "TX", acquisition_channel: "direct", loyalty_tier: "standard", signup_ts: "2024-01-05 10:00:00", updated_at: "2024-01-05 10:00:00"}
+          - {customer_id: 1, email: "a@x.com", city: "Denver", state: "CO", acquisition_channel: "direct", loyalty_tier: "standard", signup_ts: "2024-01-05 10:00:00", updated_at: "2024-06-01 08:00:00"}
+    expect:
+      rows:
+        - {customer_id: 1, city: Austin, email_domain: x.com, version_number: 1, valid_from: "1900-01-01 00:00:00", valid_to: "2024-06-01 08:00:00", is_current: false}
+        - {customer_id: 1, city: Denver, email_domain: x.com, version_number: 2, valid_from: "2024-06-01 08:00:00", valid_to: "9999-12-31 00:00:00", is_current: true}

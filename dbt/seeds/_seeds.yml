@@ -1,0 +1,12 @@
+version: 2
+seeds:
+  - name: category_map
+    description: >
+      Governed reference data mapping every observed raw category spelling (after trim/lower)
+      to its canonical category. A new source spelling fails `unmapped_category` validation
+      until a data steward adds it here.
+    columns:
+      - name: raw_category_normalized
+        data_tests: [unique, not_null]
+      - name: category
+        data_tests: [not_null]

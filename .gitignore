@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Generated data & build artifacts (reproducible via `python pipeline.py`)
+data/
+warehouse/
+exports/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+logs/
+*.duckdb
+*.duckdb.wal
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+dbt/.user.yml

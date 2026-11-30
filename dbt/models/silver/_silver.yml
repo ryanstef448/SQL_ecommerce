@@ -1,0 +1,171 @@
+version: 2
+
+models:
+  # ---------------------------------------------------------------- validation views
+  - name: int_customers_validated
+    description: Typed and standardised customers with a `reject_reason` per row (NULL = clean).
+    columns:
+      - name: reject_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_customer_id, duplicate, invalid_timestamp]
+  - name: int_products_validated
+    description: Typed products with canonical category (via `category_map` seed) and `reject_reason`.
+    columns:
+      - name: reject_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_product_id, duplicate, non_positive_price, invalid_cost, unmapped_category]
+  - name: int_orders_validated
+    description: Typed orders; latest re-delivered version wins; orphan / future / unparseable rows flagged.
+    columns:
+      - name: reject_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_order_id, superseded_version, invalid_timestamp, future_timestamp,
+                         orphan_customer, invalid_status, invalid_channel]
+  - name: int_order_items_validated
+    description: Typed order lines with referential checks against products and orders.
+    columns:
+      - name: reject_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_key, duplicate, non_positive_quantity, non_positive_price,
+                         orphan_product, product_rejected, parent_order_rejected]
+  - name: int_payments_validated
+    description: Typed payment events, de-duplicated on payment_id.
+  - name: int_shipments_validated
+    description: Typed shipment tracking events.
+  - name: int_returns_validated
+    description: Typed return events linked to clean order lines.
+
+  # ---------------------------------------------------------------- clean silver tables
+  - name: silver_customers
+    description: >
+      Clean customer versions (one row per customer per change). Contains PII and is
+      restricted; downstream analyst-facing models read `gold.dim_customer` instead.
+    config:
+      meta: {contains_pii: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_id, updated_at]
+    columns:
+      - name: customer_id
+        data_tests: [not_null]
+      - name: first_name
+        config: {meta: {pii: true}}
+      - name: last_name
+        config: {meta: {pii: true}}
+      - name: email
+        description: Lower-cased, validated email. Malformed addresses are nulled and flagged.
+        config: {meta: {pii: true}}
+      - name: is_email_malformed
+        description: TRUE when the source email failed format validation and was nulled.
+      - name: acquisition_channel
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [organic_search, paid_social, email_referral, affiliate, direct]
+      - name: loyalty_tier
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [standard, gold]
+
+  - name: silver_products
+    description: Clean product catalog.
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+      - name: category
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('category_map')
+                field: category
+      - name: list_price
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+
+  - name: silver_orders
+    description: Clean order headers (latest version of each order).
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests: [not_null]
+      - name: order_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [completed, cancelled]
+      - name: channel
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [web, mobile_app, marketplace]
+
+  - name: silver_order_items
+    description: Clean order lines.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, line_number]
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_orders')
+                field: order_id
+      - name: product_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('silver_products')
+                field: product_id
+      - name: quantity
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+
+  - name: silver_payments
+    description: Clean payment events.
+    columns:
+      - name: payment_id
+        data_tests: [unique, not_null]
+      - name: payment_method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [credit_card, paypal, apple_pay, gift_card]
+
+  - name: silver_shipments
+    description: Clean shipment tracking.
+    columns:
+      - name: shipment_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests: [unique]
+      - name: carrier
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [UPS, FedEx, USPS, OnTrac]
+
+  - name: silver_returns
+    description: Clean line-level returns.
+    columns:
+      - name: return_id
+        data_tests: [unique, not_null]

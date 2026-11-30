@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: bronze_customers
+    description: Raw customers as landed. All VARCHAR; no cleaning applied.
+    columns:
+      - name: customer_id
+        data_tests: [not_null]
+  - name: bronze_products
+    description: Raw product catalog as landed.
+  - name: bronze_orders
+    description: Raw order headers as landed (filtered by the load_until watermark).
+    columns:
+      - name: order_id
+        data_tests: [not_null]
+      - name: _loaded_at
+        data_tests: [not_null]
+  - name: bronze_order_items
+    description: Raw order lines as landed (filtered by the load_until watermark).
+  - name: bronze_payments
+    description: Raw payment events as landed.
+  - name: bronze_shipments
+    description: Raw shipment tracking as landed.
+  - name: bronze_returns
+    description: Raw returns as landed.

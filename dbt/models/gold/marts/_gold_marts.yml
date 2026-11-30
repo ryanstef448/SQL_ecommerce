@@ -1,0 +1,80 @@
+version: 2
+
+models:
+  - name: mart_monthly_kpis
+    description: >
+      Executive KPI trend: orders, active / new / returning customers, revenue, AOV, gross
+      margin, refunds, cancellation and late-delivery rates, MoM / YoY growth and YTD revenue.
+    columns:
+      - name: month_start
+        data_tests: [unique, not_null]
+      - name: gross_margin_pct
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: mart_customer_rfm
+    description: >
+      RFM segmentation of every purchasing customer (Champions, Loyal, New / Promising,
+      Needs Attention, At Risk, Hibernating) for CRM targeting.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: rfm_segment
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Champions, Loyal, 'New / Promising', 'Needs Attention', At Risk, Hibernating]
+
+  - name: mart_cohort_retention
+    description: First-purchase cohort retention triangle by acquisition channel.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [cohort_month, acquisition_channel, months_since_first]
+    columns:
+      - name: retention_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: mart_category_performance
+    description: Monthly category P&L including unit return rate and margin after returns.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start, category]
+
+  - name: mart_fulfillment_returns
+    description: Carrier delivery performance and the resulting line-level return rate.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [carrier, is_late_delivery]
+
+exposures:
+  - name: executive_sales_dashboard
+    label: Executive Sales & Operations Dashboard (Power BI)
+    type: dashboard
+    maturity: medium
+    description: >
+      Power BI report built on the gold star schema (Parquet export in exports/). Pages:
+      Executive KPIs, Customer Segments & Retention, Category Performance, Fulfilment & Returns,
+      Data Quality.
+    depends_on:
+      - ref('mart_monthly_kpis')
+      - ref('mart_customer_rfm')
+      - ref('mart_cohort_retention')
+      - ref('mart_category_performance')
+      - ref('mart_fulfillment_returns')
+      - ref('fct_order_items')
+      - ref('dim_customer')
+      - ref('dim_product')
+      - ref('dim_date')
+      - ref('dq_summary')
+    owner:
+      name: Analytics Engineering
