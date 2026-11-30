@@ -19,6 +19,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import subprocess
@@ -116,6 +117,23 @@ def fact_fingerprint() -> tuple:
             from gold.fct_order_items""").fetchone()
 
 
+def load_insights_module():
+    spec = importlib.util.spec_from_file_location("insights", ROOT / "analysis" / "insights.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def run_insights(main=None) -> None:
+    """Render charts + findings in-process.
+
+    dbt-duckdb holds a read-write connection to the warehouse for the life of this process and
+    DuckDB locks the file per process, so a subprocess could not open it. In-process
+    connections with the same config share dbt's database instance instead.
+    """
+    (main or load_insights_module().main)()
+
+
 def verify_incremental(cutoff: str) -> bool:
     """Load history up to `cutoff`, catch up incrementally, compare with a full rebuild."""
     log(f"incremental check: initial load with load_until={cutoff}")
@@ -191,7 +209,7 @@ def main() -> int:
 
     export_tables()
     if not args.skip_insights:
-        subprocess.run([sys.executable, str(ROOT / "analysis" / "insights.py")], check=True)
+        run_insights()
     log(f"pipeline complete in {time.perf_counter() - t0:.1f}s")
     return 0
 

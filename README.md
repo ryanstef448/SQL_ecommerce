@@ -80,6 +80,7 @@ flowchart LR
 | Unit tests (dbt 1.8+) | order validation rules (mixed date formats, casing, re-delivery, orphan, future, unparseable) · SCD2 window logic |
 | Contract | `fct_order_items` has an enforced column-name and type contract, so a schema change fails the build instead of reaching BI |
 | Incremental correctness | `pipeline.py --verify-incremental` loads history up to a cutoff, catches up incrementally, and proves the result is identical to a full refresh |
+| Claim verification (pytest, `tests/`) | Recomputes every number in this README from the raw CSVs and the core facts (not the marts that produced them): row counts, injected duplicates present in the extract, reconciliation, revenue to the cent, point-in-time SCD2 joins, and the business findings |
 
 I also tested the tests: disabling the orphan-customer rule makes the unit test fail and dbt skips
 all 75 downstream nodes. Running the generator at 3x the defect rate still produces a clean build
@@ -157,6 +158,7 @@ pip install -r requirements-dev.txt
 python pipeline.py                        # full run (~100k orders)
 python pipeline.py --orders 20000         # smaller / faster
 python pipeline.py --verify-incremental   # also prove incremental == full refresh
+python -m pytest tests -q                 # verify README claims against the built warehouse
 python generator/generate_data.py --dirty-multiplier 3   # stress-test DQ with 3x defects
 
 cd dbt
