@@ -30,6 +30,7 @@ jobs:
       - name: Lint SQL (sqlfluff + dbt templater)
         working-directory: dbt
         run: |
+          mkdir -p ../warehouse   # gitignored; the dbt templater opens the DuckDB file
           dbt deps --profiles-dir .
           sqlfluff lint models tests
 
