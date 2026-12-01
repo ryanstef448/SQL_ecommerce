@@ -1,0 +1,50 @@
+name: ecommerce_warehouse
+version: "2.0.0"
+config-version: 2
+profile: ecommerce
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Only bronze rows with _loaded_at <= load_until are ingested. Lets CI simulate a
+  # historical batch followed by an incremental catch-up run.
+  load_until: "2100-01-01"
+  # Days of late-arriving data re-processed on each incremental run.
+  incremental_lookback_days: 14
+  raw_dir: "../data/raw"
+
+models:
+  ecommerce_warehouse:
+    bronze:
+      +schema: bronze
+      +materialized: table
+      +tags: ["bronze"]
+    silver:
+      +schema: silver
+      +materialized: table
+      +tags: ["silver"]
+      +meta:
+        access_tier: restricted   # contains PII; not exposed to BI tools
+    gold:
+      +schema: gold
+      +materialized: table
+      +tags: ["gold"]
+      +meta:
+        access_tier: analyst      # PII removed / hashed
+    audit:
+      +schema: audit
+      +materialized: table
+      +tags: ["audit"]
+
+seeds:
+  ecommerce_warehouse:
+    +schema: reference
+
+data_tests:
+  +store_failures: false

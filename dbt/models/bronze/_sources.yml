@@ -1,0 +1,44 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Nightly CSV extract from the (simulated) e-commerce OLTP system, landed in data/raw/
+      by generator/generate_data.py. Read with all columns as VARCHAR so that malformed
+      values reach bronze intact and can be quarantined downstream instead of failing the load.
+    meta:
+      owner: data-engineering
+      external_location: "read_csv('{{ var(\"raw_dir\") }}/{name}.csv', all_varchar = true, header = true)"
+    loaded_at_field: "cast(_extracted_at as timestamp)"
+    freshness:
+      warn_after: {count: 24, period: hour}
+      error_after: {count: 72, period: hour}
+    tables:
+      - name: customers
+        description: CDC-style customer extract; one row per customer *version* (address / tier changes).
+        columns:
+          - name: email
+            meta: {pii: true}
+          - name: first_name
+            meta: {pii: true}
+          - name: last_name
+            meta: {pii: true}
+      - name: products
+        description: Product catalog.
+      - name: orders
+        description: Order headers. Rows can be re-delivered in later batches (same order_id, later _loaded_at).
+      - name: order_items
+        description: Order lines.
+      - name: payments
+        description: Payment events (one per order; duplicates occur when events are double-posted).
+      - name: shipments
+        description: Carrier shipment tracking.
+      - name: returns
+        description: Line-level returns and refunds.
+
+  - name: generator
+    description: Ground-truth manifest of defects injected by the generator, used to audit DQ coverage.
+    meta:
+      external_location: "read_json_auto('{{ var(\"raw_dir\") }}/_manifest.json')"
+    tables:
+      - name: manifest

@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: dq_rejected_rows
+    description: >
+      Quarantine of every bronze row that failed validation, with reason code and full JSON
+      payload for triage / replay. Restricted: payload may contain PII.
+    config:
+      meta: {contains_pii: true, access_tier: restricted}
+    columns:
+      - name: source_table
+        data_tests: [not_null]
+      - name: reject_reason
+        data_tests: [not_null]
+
+  - name: dq_summary
+    description: Per-table data-quality scorecard (landed vs passed vs quarantined rows).
+    columns:
+      - name: source_table
+        data_tests: [unique]
+
+  - name: dq_reconciliation
+    description: >
+      Detected defects vs the generator's ground-truth manifest. `is_match = false` means the
+      validation layer missed (or over-flagged) a class of defect.

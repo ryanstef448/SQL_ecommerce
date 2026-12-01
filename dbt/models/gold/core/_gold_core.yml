@@ -1,0 +1,152 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: Calendar dimension (2023-2026). Grain = day.
+    columns:
+      - name: date_key
+        description: Integer key in YYYYMMDD form.
+        data_tests: [unique, not_null]
+
+  - name: dim_customer
+    description: >
+      SCD Type 2 customer dimension. A new version is created whenever a customer's city,
+      state or loyalty tier changes. Facts join on `customer_sk` resolved at order time.
+      PII-safe: exposes `email_hash` (SHA-256) and `email_domain` only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_id, valid_from]
+    columns:
+      - name: customer_sk
+        description: Surrogate key (hash of customer_id + version timestamp).
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Natural key from the source system.
+        data_tests: [not_null]
+      - name: email_hash
+        description: SHA-256 of the normalised email; joinable across systems, not reversible.
+      - name: valid_from
+        description: Version start (first version back-dated to 1900-01-01).
+      - name: valid_to
+        description: Version end, exclusive (9999-12-31 for the current version).
+      - name: is_current
+        description: TRUE for the latest version of each customer.
+
+  - name: dim_product
+    description: Product dimension. Grain = product.
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+      - name: price_band
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Under $25', '$25-$75', '$75-$200', '$200+']
+
+  - name: fct_order_items
+    description: >
+      Core sales fact at order-line grain. Incremental (delete+insert on order_id + line_number)
+      with a configurable look-back window to absorb late-arriving records. Enforced
+      contract: column names and types cannot change without a deliberate contract update.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: order_item_sk
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: line_number
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: customer_sk
+        data_type: varchar
+        description: Customer version valid at order time (point-in-time join).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_sk
+      - name: customer_id
+        data_type: bigint
+      - name: product_id
+        data_type: bigint
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_id
+      - name: order_date_key
+        data_type: integer
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: order_ts
+        data_type: timestamp
+      - name: channel
+        data_type: varchar
+      - name: order_status
+        data_type: varchar
+      - name: is_promo
+        data_type: boolean
+      - name: quantity
+        data_type: integer
+      - name: unit_price
+        data_type: decimal(10,2)
+      - name: gross_amount
+        data_type: decimal(12,2)
+        description: quantity x unit_price, before discounts.
+      - name: discount_amount
+        data_type: decimal(12,2)
+      - name: net_amount
+        data_type: decimal(12,2)
+        description: Revenue recognised for the line (gross - discount). Excludes shipping.
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+      - name: cogs_amount
+        data_type: decimal(12,2)
+      - name: gross_margin_amount
+        data_type: decimal(12,2)
+      - name: _loaded_at
+        data_type: timestamp
+        description: Source load timestamp; drives the incremental watermark.
+
+  - name: fct_orders
+    description: Order-grain fact combining line totals, payment, and fulfilment attributes.
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_sk
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_sk
+      - name: payment_variance
+        description: >
+          Captured payment minus (net line revenue + shipping). Non-zero only when lines were
+          quarantined (see `has_quarantined_lines`) -- a revenue-leakage signal for finance.
+      - name: is_late_delivery
+        description: Delivered after the promised window. NULL when not yet delivered / not shipped.
+      - name: customer_order_number
+        description: Sequence of this completed order in the customer's history (1 = first purchase).
+
+  - name: fct_returns
+    description: Line-level returns with fulfilment context (carrier, late-delivery flag).
+    columns:
+      - name: return_id
+        data_tests: [unique, not_null]
+      - name: return_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [wrong_size, not_as_described, changed_mind, defective,
+                         damaged_in_transit, arrived_late]

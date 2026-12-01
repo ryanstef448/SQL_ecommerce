@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint Python
+        run: ruff check .
+
+      - name: Generate a small raw extract
+        run: python generator/generate_data.py --orders 20000 --seed 7
+
+      - name: Lint SQL (sqlfluff + dbt templater)
+        working-directory: dbt
+        run: |
+          mkdir -p ../warehouse   # gitignored; the dbt templater opens the DuckDB file
+          dbt deps --profiles-dir .
+          sqlfluff lint models tests
+
+      - name: Verify incremental model == full refresh, then build + test everything
+        run: python pipeline.py --skip-generate --skip-insights --verify-incremental
+
+      - name: Data-quality reconciliation report
+        run: |
+          python -c "import duckdb; print(duckdb.connect('warehouse/ecommerce.duckdb').sql('select * from audit.dq_reconciliation'))"
+
+      - name: Build dbt docs
+        working-directory: dbt
+        run: dbt docs generate --profiles-dir .
+
+      - name: Upload docs site
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-docs
+          path: |
+            dbt/target/index.html
+            dbt/target/manifest.json
+            dbt/target/catalog.json
